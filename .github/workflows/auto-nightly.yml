@@ -1,0 +1,64 @@
+# Runs the Nightly Release workflow without manual steps:
+#  1. A push to main starts Nightly Release in prepare mode (build, test, package, smoke-test).
+#  2. When that preparation succeeds on main, this starts Nightly Release in publish mode for that exact run.
+# Nightly Release keeps all of its own checks; this workflow only presses the two buttons.
+name: Auto Nightly
+
+on:
+  push:
+    branches: [ main ]
+  workflow_run:
+    workflows: [ Nightly Release ]
+    types: [ completed ]
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: auto-nightly-${{ github.event_name }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Start Nightly preparation
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Dispatch Nightly Release in prepare mode
+        uses: actions/github-script@v8
+        with:
+          script: |
+            await github.rest.actions.createWorkflowDispatch({
+              ...context.repo, workflow_id: 'nightly.yml', ref: 'main',
+              inputs: {mode: 'prepare', candidate_run_id: '', confirm_publication: 'false'}
+            });
+            core.info(`Started Nightly preparation for ${context.sha}`);
+
+  publish:
+    name: Publish the prepared Nightly
+    if: >-
+      ${{ github.event_name == 'workflow_run' &&
+          github.event.workflow_run.conclusion == 'success' &&
+          github.event.workflow_run.event == 'workflow_dispatch' &&
+          github.event.workflow_run.head_branch == 'main' &&
+          startsWith(github.event.workflow_run.display_title, 'Nightly prepare ') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Dispatch Nightly Release in publish mode for this candidate
+        uses: actions/github-script@v8
+        env:
+          CANDIDATE_RUN_ID: ${{ github.event.workflow_run.id }}
+          CANDIDATE_SHA: ${{ github.event.workflow_run.head_sha }}
+        with:
+          script: |
+            const {data: branch} = await github.rest.repos.getBranch({...context.repo, branch: 'main'});
+            if (branch.commit.sha !== process.env.CANDIDATE_SHA) {
+              core.notice('main has moved on since this candidate was prepared; the newer push will publish instead.');
+              return;
+            }
+            await github.rest.actions.createWorkflowDispatch({
+              ...context.repo, workflow_id: 'nightly.yml', ref: 'main',
+              inputs: {mode: 'publish', candidate_run_id: process.env.CANDIDATE_RUN_ID, confirm_publication: 'true'}
+            });
+            core.info(`Started Nightly publication of run ${process.env.CANDIDATE_RUN_ID}`);
