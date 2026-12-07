@@ -547,7 +547,15 @@ class ThinlineRadioControl
 
         try
         {
-            channels = new ArrayList<>(mServices.channelProcessingManager().getProcessingChannels());
+            channels = new ArrayList<>();
+
+            for(Channel channel: new ArrayList<>(mServices.channelModel().getChannels()))
+            {
+                if(channel != null && mServices.channelProcessingManager().getProcessingChain(channel) != null)
+                {
+                    channels.add(channel);
+                }
+            }
         }
         catch(Exception e)
         {
