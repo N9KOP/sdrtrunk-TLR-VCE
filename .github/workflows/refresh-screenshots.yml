@@ -1,0 +1,38 @@
+# One-time helper: retakes reference screenshots that changed, on the same macOS runner that compares them,
+# after new channel and tuner settings were added. Removed after use.
+name: Refresh changed screenshots
+
+on:
+  push:
+    branches: [ main ]
+    paths: [ .github/workflows/refresh-screenshots.yml ]
+
+permissions:
+  contents: write
+
+jobs:
+  refresh:
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install visual-test dependencies
+        run: npm ci
+      - name: Install the pinned Chromium browser
+        run: npx playwright install chromium
+      - name: Retake only the screenshots that changed
+        run: npx playwright test --config=playwright.config.cjs --update-snapshots=changed --retries=1 || true
+      - name: Commit the refreshed screenshots
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add src/test/js/stats-web/visual/__screenshots__
+          git status --short
+          git diff --cached --quiet && { echo 'No screenshot changes'; exit 0; }
+          git commit -m 'Refresh screenshots for the P25 unaliased talkgroup and Narrow IF filter settings'
+          git push origin HEAD:main
