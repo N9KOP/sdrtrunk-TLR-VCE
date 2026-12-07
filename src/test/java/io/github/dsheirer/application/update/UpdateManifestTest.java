@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test;
 
 class UpdateManifestTest
 {
-    private static final String RELEASE_URL = "https://github.com/tylerwatt12/sdrtrunk-vce/releases/tag/test";
+    private static final String RELEASE_URL = "https://github.com/N9KOP/sdrtrunk-TLR-VCE/releases/tag/test";
 
     @Test
     void parsesMinimalManifest() throws Exception
@@ -47,7 +47,7 @@ class UpdateManifestTest
                 "url=https://example.com/releases/test"));
         assertThrows(IOException.class, () ->
             UpdateManifest.parse("format=2\ntrack=nightly\nbuild=2\nversion=test\nurl=" +
-                "https://github.com/tylerwatt12/sdrtrunk-vce/releases-elsewhere/test"));
+                "https://github.com/N9KOP/sdrtrunk-TLR-VCE/releases-elsewhere/test"));
     }
 
     @Test
@@ -85,7 +85,7 @@ class UpdateManifestTest
         assertEquals("https://raw.githubusercontent.com/tylerwatt12/sdrtrunk-vce/" +
                 "release/0.6.2-alpha/.github/update.properties",
             UpdateCheckService.manifestUri("alpha").toString());
-        assertEquals("https://github.com/tylerwatt12/sdrtrunk-vce/releases/download/nightly/update.properties",
+        assertEquals("https://github.com/N9KOP/sdrtrunk-TLR-VCE/releases/download/nightly/update.properties",
             UpdateCheckService.manifestUri("nightly").toString());
         assertThrows(IllegalArgumentException.class, () -> UpdateCheckService.manifestUri("main"));
         assertThrows(IllegalArgumentException.class, () -> UpdateCheckService.manifestUri("webfirst"));

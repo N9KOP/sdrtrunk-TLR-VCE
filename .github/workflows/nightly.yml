@@ -133,7 +133,7 @@ jobs:
             > build/image/build_info.txt
           printf 'format=2\ntrack=nightly\nbuild=%s\nversion=%s\nurl=%s\n' \
             "$UPDATE_BUILD" "$nightly_version" \
-            'https://github.com/tylerwatt12/sdrtrunk-vce/releases/tag/nightly' \
+            'https://github.com/${{ github.repository }}/releases/tag/nightly' \
             > build/image/update.properties
           python3 - <<'PY'
           import hashlib, json, os, pathlib
@@ -355,7 +355,7 @@ jobs:
           test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
           remote_manifest="$(mktemp)"
           status="$(curl --silent --show-error --location --output "$remote_manifest" --write-out '%{http_code}' \
-            https://github.com/tylerwatt12/sdrtrunk-vce/releases/download/nightly/update.properties)"
+            https://github.com/${{ github.repository }}/releases/download/nightly/update.properties)"
           if [[ "$status" == '200' ]]; then
             remote_track="$(sed -n 's/^track=//p' "$remote_manifest")"
             remote_build="$(sed -n 's/^build=//p' "$remote_manifest")"
@@ -395,13 +395,13 @@ jobs:
         with:
           tag_name: nightly
           target_commitish: ${{ github.sha }}
-          name: SDRTrunk VCE Nightly
+          name: SDRTrunk VCE + Thinline Radio Core Nightly
           prerelease: true
           fail_on_unmatched_files: true
           preserve_order: true
           overwrite_files: true
           body: |
-            Rolling pre-release build from current `main`.
+            Rolling pre-release build from current `main`: [SDRTrunk VCE](https://github.com/tylerwatt12/sdrtrunk-vce) with Thinline Radio and Thinline Radio Core streaming.
 
             Current build: `${{ inputs.candidate_run_id }}`
 

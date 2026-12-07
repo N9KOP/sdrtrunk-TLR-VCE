@@ -88,7 +88,7 @@ record UpdateManifest(int format, String track, long build, String version, URI 
         if(!"https".equalsIgnoreCase(releaseUri.getScheme()) ||
             !"github.com".equalsIgnoreCase(releaseUri.getHost()) ||
             releaseUri.getPath() == null ||
-            !releaseUri.getPath().startsWith("/tylerwatt12/sdrtrunk-vce/releases/"))
+            !releaseUri.getPath().toLowerCase(java.util.Locale.ROOT).startsWith("/n9kop/sdrtrunk-tlr-vce/releases/"))
         {
             throw new IOException("Update manifest release URL is not an allowed VCE release page");
         }

@@ -23,7 +23,7 @@ public class UpdateCheckService
     private static final Map<String, URI> MANIFEST_URIS = Map.of(
         "alpha", URI.create("https://raw.githubusercontent.com/tylerwatt12/sdrtrunk-vce/" +
             "release/0.6.2-alpha/.github/update.properties"),
-        "nightly", URI.create("https://github.com/tylerwatt12/sdrtrunk-vce/" +
+        "nightly", URI.create("https://github.com/N9KOP/sdrtrunk-TLR-VCE/" +
             "releases/download/nightly/update.properties"));
     private final HttpClient mHttpClient;
     private final String mTrack;
