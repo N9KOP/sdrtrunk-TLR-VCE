@@ -693,6 +693,12 @@ export function createStreamingWorkspace(deps) {
   const thinlineEnabledToggle = uiToggleField('Report site health / enable Core websocket', false, 'Enable Thinline site control',
     'Required for Thinline Radio Core destinations.');
   const thinlineEnabled = thinlineEnabledToggle.querySelector('input');
+  // Shared toggles keep their On/Off label in step with the checkbox; set both when loading saved settings.
+  const setUiToggle = (toggleInput, checked) => {
+    toggleInput.checked = Boolean(checked);
+    const state = toggleInput.closest('.ui-toggle')?.querySelector('.ui-toggle-state');
+    if (state) state.textContent = toggleInput.checked ? 'On' : 'Off';
+  };
   const thinlineUrl = input('text');
   thinlineUrl.placeholder = 'https://scanner.example.com';
   const thinlineKey = input('password');
