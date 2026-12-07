@@ -55,6 +55,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.Logger;
@@ -94,6 +97,7 @@ public class ThinlineRadioHealthReporter
     private final Map<String,Long> mLastControlSeen = new HashMap<>();
     private final Set<String> mKnownTrunked = new HashSet<>();
     private ScheduledFuture<?> mFuture;
+    private volatile ThinlineRadioServices mRemoteServices;
 
     /**
      * Where a site report goes and which alerts the server should raise.
@@ -134,6 +138,15 @@ public class ThinlineRadioHealthReporter
     }
 
     /**
+     * Gives remote control the receiver services it works through.  Until this is called, remote commands other
+     * than report are answered as unavailable.
+     */
+    public void setRemoteServices(ThinlineRadioServices services)
+    {
+        mRemoteServices = services;
+    }
+
+    /**
      * Starts checking the Core streams and reporting every 5 seconds.
      */
     public synchronized void start()
@@ -158,7 +171,7 @@ public class ThinlineRadioHealthReporter
         synchronized(mSites)
         {
             List<ConfiguredBroadcast> broadcasts = snapshotBroadcasts();
-            mSites.values().forEach(site -> site.stop(broadcasts));
+            mSites.values().forEach(site -> site.dispose(broadcasts));
             mSites.clear();
         }
     }
@@ -178,7 +191,7 @@ public class ThinlineRadioHealthReporter
                         return false;
                     }
 
-                    entry.getValue().stop(broadcasts);
+                    entry.getValue().dispose(broadcasts);
                     return true;
                 });
 
@@ -247,6 +260,14 @@ public class ThinlineRadioHealthReporter
     {
         private final String mServer;
         private final ThinlineRadioEndpoint mEndpoint = new ThinlineRadioEndpoint(this::onCommand, null);
+        //Remote commands run one at a time, off the websocket's thread, since a save can wait on the receiver
+        private final ExecutorService mCommands = Executors.newSingleThreadExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "thinline-remote");
+            thread.setDaemon(true);
+            return thread;
+        });
+        private ThinlineRadioControl mControl;
+        private ThinlineRadioDesktop mDesktop;
         private final AtomicBoolean mReportNow = new AtomicBoolean();
         private final Set<String> mReportingUploads = new HashSet<>();
         private Settings mSettings;
@@ -268,6 +289,7 @@ public class ThinlineRadioHealthReporter
 
             mSettings = settings;
             mEndpoint.ensure(socketUrl(mServer), settings.siteKey());
+            enforcePermissions();
 
             if(!mEndpoint.isReady())
             {
@@ -343,6 +365,15 @@ public class ThinlineRadioHealthReporter
         }
 
         /**
+         * Stops reporting to this server for good, and ends its remote command thread.
+         */
+        void dispose(List<ConfiguredBroadcast> broadcasts)
+        {
+            stop(broadcasts);
+            mCommands.shutdownNow();
+        }
+
+        /**
          * Tells the server that the site and its upload streams stopped reporting, and closes the websocket.
          */
         void stop(List<ConfiguredBroadcast> broadcasts)
@@ -367,6 +398,7 @@ public class ThinlineRadioHealthReporter
             mReporting = false;
             mLastPostAt = 0;
             mLastSignature = "";
+            closeRemote();
             mEndpoint.close();
         }
 
@@ -380,19 +412,169 @@ public class ThinlineRadioHealthReporter
                 return;
             }
 
-            boolean report = "report".equals(name);
-
-            if(report)
+            if("report".equals(name))
             {
                 mReportNow.set(true);
+                reply(command, true, "");
+                return;
             }
 
+            try
+            {
+                mCommands.execute(() -> remoteCommand(command));
+            }
+            catch(RejectedExecutionException e)
+            {
+                //The site stopped reporting
+            }
+        }
+
+        /**
+         * Runs a remote control command once its permission is checked.  Turning remote desktop or spectrum off is
+         * always allowed.
+         */
+        private void remoteCommand(JsonNode command)
+        {
+            String name = command.path("command").asText("");
+            ThinlineRadioPreference.Remote needed = requiredRemote(name, command);
+            ThinlineRadioPreference preference = mUserPreferences == null ? null :
+                mUserPreferences.getThinlineRadioPreference();
+
+            if(needed != null && (preference == null || !preference.isRemoteAllowed(needed)))
+            {
+                if(!"desktopInput".equals(name))
+                {
+                    reply(command, false, "This site does not allow it: " + needed);
+                }
+
+                return;
+            }
+
+            ThinlineRadioControl control = control();
+
+            if(control == null)
+            {
+                if(!"desktopInput".equals(name))
+                {
+                    reply(command, false, "Remote control is not available yet");
+                }
+
+                return;
+            }
+
+            switch(name)
+            {
+                case "desktop" ->
+                {
+                    ThinlineRadioDesktop desktop = desktop();
+                    boolean enabled = command.path("enabled").asBoolean();
+
+                    if(enabled && !desktop.isAvailable())
+                    {
+                        reply(command, false, "VCE is running without a desktop window");
+                        return;
+                    }
+
+                    mLog.info("Thinline Radio remote desktop {} for {}", enabled ? "opened" : "closed", mServer);
+                    desktop.setEnabled(enabled);
+                    reply(command, true, "");
+                }
+                case "desktopInput" -> desktop().input(command);
+                default ->
+                {
+                    if(needed != null)
+                    {
+                        mLog.info("Thinline Radio remote command [{}] from {}", name, mServer);
+                    }
+
+                    ThinlineRadioControl.Result result = control.handle(command);
+                    reply(command, result.ok(), result.error());
+                }
+            }
+        }
+
+        private synchronized ThinlineRadioControl control()
+        {
+            ThinlineRadioServices services = mRemoteServices;
+
+            if(mControl == null && services != null)
+            {
+                mControl = new ThinlineRadioControl(services, mEndpoint::send, this::remotePermissions);
+            }
+
+            return mControl;
+        }
+
+        private synchronized ThinlineRadioDesktop desktop()
+        {
+            if(mDesktop == null)
+            {
+                ThinlineRadioServices services = mRemoteServices;
+                mDesktop = new ThinlineRadioDesktop(services == null ? () -> null : services.window(),
+                    mEndpoint::trySend, mEndpoint::isReady);
+            }
+
+            return mDesktop;
+        }
+
+        /**
+         * Closes remote desktop and spectrum as soon as their permission is taken away.
+         */
+        private synchronized void enforcePermissions()
+        {
+            ThinlineRadioPreference preference = mUserPreferences == null ? null :
+                mUserPreferences.getThinlineRadioPreference();
+
+            if(mDesktop != null && (preference == null ||
+                !preference.isRemoteAllowed(ThinlineRadioPreference.Remote.DESKTOP)))
+            {
+                mDesktop.setEnabled(false);
+            }
+
+            if(mControl != null && (preference == null ||
+                !preference.isRemoteAllowed(ThinlineRadioPreference.Remote.SPECTRUM)))
+            {
+                mControl.closeSpectrum();
+            }
+        }
+
+        private synchronized void closeRemote()
+        {
+            if(mControl != null)
+            {
+                mControl.stop();
+                mControl = null;
+            }
+
+            if(mDesktop != null)
+            {
+                mDesktop.setEnabled(false);
+                mDesktop = null;
+            }
+        }
+
+        private ObjectNode remotePermissions()
+        {
+            ObjectNode permissions = MAPPER.createObjectNode();
+            ThinlineRadioPreference preference = mUserPreferences == null ? null :
+                mUserPreferences.getThinlineRadioPreference();
+
+            for(ThinlineRadioPreference.Remote remote: ThinlineRadioPreference.Remote.values())
+            {
+                permissions.put(remote.key(), preference != null && preference.isRemoteAllowed(remote));
+            }
+
+            return permissions;
+        }
+
+        private void reply(JsonNode command, boolean ok, String error)
+        {
             ObjectNode result = MAPPER.createObjectNode();
             result.put("type", "result");
             result.put("id", command.path("id").asText(""));
-            result.put("command", name);
-            result.put("ok", report);
-            result.put("error", report ? "" : "Not supported");
+            result.put("command", command.path("command").asText(""));
+            result.put("ok", ok);
+            result.put("error", error == null ? "" : error);
             mEndpoint.send(result);
         }
 
@@ -528,6 +710,28 @@ public class ThinlineRadioHealthReporter
 
             return streams;
         }
+    }
+
+    /**
+     * Permission a remote command needs, or null when it only reads.  Turning remote desktop or spectrum off is
+     * always allowed.
+     */
+    static ThinlineRadioPreference.Remote requiredRemote(String name, JsonNode command)
+    {
+        return switch(name)
+        {
+            case "desktop" -> command.path("enabled").asBoolean() ? ThinlineRadioPreference.Remote.DESKTOP : null;
+            case "desktopInput" -> ThinlineRadioPreference.Remote.DESKTOP;
+            case "spectrum" -> command.path("enabled").asBoolean() ? ThinlineRadioPreference.Remote.SPECTRUM : null;
+            case "setTuner", "setPpm", "setFrequency", "saveTunerSettings" -> ThinlineRadioPreference.Remote.TUNERS;
+            case "setChannel", "saveChannel", "addChannel", "deleteChannel", "cloneChannel", "saveChannelSettings" ->
+                ThinlineRadioPreference.Remote.CHANNELS;
+            case "saveAlias", "deleteAlias", "saveChannelMap", "deleteChannelMap" -> ThinlineRadioPreference.Remote.ALIASES;
+            case "setStream", "saveStreamSettings", "addStream", "deleteStream", "setAliasStream", "setAliasStreamAll" ->
+                ThinlineRadioPreference.Remote.STREAMS;
+            case "savePreferences" -> ThinlineRadioPreference.Remote.PREFERENCES;
+            default -> null;
+        };
     }
 
     private static boolean isActive(BroadcastConfiguration configuration)

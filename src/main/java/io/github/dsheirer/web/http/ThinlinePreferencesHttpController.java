@@ -111,6 +111,10 @@ public final class ThinlinePreferencesHttpController
         settings.put("alert_uploader", preference.isAlertUploader());
         settings.put("alert_overflow", preference.isAlertOverflow());
         settings.put("alert_offline", preference.isAlertOffline());
+        for(ThinlineRadioPreference.Remote remote: ThinlineRadioPreference.Remote.values())
+        {
+            settings.put("remote_" + remote.key(), preference.isRemoteAllowed(remote));
+        }
         Map<String,Object> body = new LinkedHashMap<>();
         body.put("settings", settings);
         return body;
@@ -157,6 +161,15 @@ public final class ThinlinePreferencesHttpController
         if(settings.containsKey("alert_offline"))
         {
             preference.setAlertOffline(requireBoolean(settings.get("alert_offline"), "alert_offline"));
+        }
+        for(ThinlineRadioPreference.Remote remote: ThinlineRadioPreference.Remote.values())
+        {
+            String field = "remote_" + remote.key();
+
+            if(settings.containsKey(field))
+            {
+                preference.setRemoteAllowed(remote, requireBoolean(settings.get(field), field));
+            }
         }
     }
 

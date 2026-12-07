@@ -37,6 +37,7 @@ public class ThinlineRadioPreference extends Preference
     private static final String ALERT_UPLOADER = "thinline.health.alert.uploader";
     private static final String ALERT_OVERFLOW = "thinline.health.alert.overflow";
     private static final String ALERT_OFFLINE = "thinline.health.alert.offline";
+    private static final String REMOTE = "thinline.remote.";
 
     private final Preferences mPreferences;
 
@@ -142,6 +143,55 @@ public class ThinlineRadioPreference extends Preference
     public void setAlertOffline(boolean alert)
     {
         mPreferences.putBoolean(ALERT_OFFLINE, alert);
+        notifyPreferenceUpdated();
+    }
+
+    /**
+     * What the Thinline Radio server may do on this receiver.  Each is off until the receiver's owner allows it.
+     */
+    public enum Remote
+    {
+        DESKTOP("Remote desktop (see and control the VCE window)"),
+        SPECTRUM("Spectrum and waterfall"),
+        TUNERS("Change tuner settings, frequency, PPM, enable or disable tuners"),
+        CHANNELS("Start, stop, add, edit, and delete channels"),
+        ALIASES("Edit aliases and talkgroups"),
+        STREAMS("Edit streams and which talkgroups they upload"),
+        PREFERENCES("Change user preferences");
+
+        private final String mLabel;
+
+        Remote(String label)
+        {
+            mLabel = label;
+        }
+
+        /**
+         * Lower case key, as the Thinline Radio server and the web settings name it.
+         */
+        public String key()
+        {
+            return name().toLowerCase();
+        }
+
+        @Override
+        public String toString()
+        {
+            return mLabel;
+        }
+    }
+
+    /**
+     * Indicates if the Thinline Radio server may use this remote control.  Default is false.
+     */
+    public boolean isRemoteAllowed(Remote remote)
+    {
+        return mPreferences.getBoolean(REMOTE + remote.key(), false);
+    }
+
+    public void setRemoteAllowed(Remote remote, boolean allowed)
+    {
+        mPreferences.putBoolean(REMOTE + remote.key(), allowed);
         notifyPreferenceUpdated();
     }
 }

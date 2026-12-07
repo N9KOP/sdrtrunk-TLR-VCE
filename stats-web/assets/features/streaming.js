@@ -705,10 +705,29 @@ export function createStreamingWorkspace(deps) {
   thinlineKey.placeholder = 'Site key';
   const thinlineFeedback = node('div');
   thinlineFeedback.setAttribute('role', 'status');
+  // Remote control lets the Thinline Radio server act on this receiver; every permission starts off.
+  const THINLINE_REMOTE = [
+    ['desktop', 'Remote desktop', 'See and control the VCE window.'],
+    ['spectrum', 'Spectrum and waterfall', 'Show a tuner\'s spectrum on the Thinline Radio admin page.'],
+    ['tuners', 'Tuners', 'Change tuner settings, frequency and PPM, and enable or disable tuners.'],
+    ['channels', 'Channels', 'Start, stop, add, edit and delete channels.'],
+    ['aliases', 'Aliases', 'Edit aliases and talkgroups.'],
+    ['streams', 'Streams', 'Edit streams and which talkgroups they upload.'],
+    ['preferences', 'Preferences', 'Change receiver preferences.']
+  ];
+  const thinlineRemote = THINLINE_REMOTE.map(([key, label, help]) => {
+    const toggle = uiToggleField(label, false, `Allow Thinline Radio remote control: ${label}`, help);
+    return { key, toggle, input: toggle.querySelector('input') };
+  });
+  const thinlineRemoteGroup = node('fieldset', 'thinline-remote-permissions');
+  thinlineRemoteGroup.append(node('legend', '', 'Remote control from Thinline Radio'),
+    node('p', 'muted', 'Lets the Thinline Radio servers this receiver reports site health to act on it. Each is off until you turn it on.'),
+    ...thinlineRemote.map(item => item.toggle));
   thinlineForm.append(
     thinlineEnabledToggle,
     formField('Default Thinline Radio URL', thinlineUrl),
     formField('Default site key', thinlineKey),
+    thinlineRemoteGroup,
     thinlineFeedback);
   const thinlineActions = node('div', 'ui-action-row');
   const saveThinline = button('Save site settings', null, true);
@@ -722,6 +741,7 @@ export function createStreamingWorkspace(deps) {
       const settings = documentValue.settings || {};
       setUiToggle(thinlineEnabled, !!settings.enabled);
       thinlineUrl.value = settings.url || '';
+      thinlineRemote.forEach(item => setUiToggle(item.input, !!settings[`remote_${item.key}`]));
       thinlineKey.placeholder = settings.api_key_configured ? 'Site key saved — enter a new key to replace it' :
         'Site key';
       thinlineFeedback.replaceChildren();
@@ -739,6 +759,7 @@ export function createStreamingWorkspace(deps) {
         alert_tuner: true, alert_control: true, alert_uploader: true, alert_overflow: true, alert_offline: true
       }
     };
+    thinlineRemote.forEach(item => { body.settings[`remote_${item.key}`] = item.input.checked; });
     if (thinlineKey.value) body.settings.api_key = thinlineKey.value;
     try {
       await requestJson('/api/v1/admin/thinline-preferences', { method: 'PUT', body, signal });

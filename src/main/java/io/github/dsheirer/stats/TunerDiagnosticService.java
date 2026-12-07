@@ -484,6 +484,29 @@ public final class TunerDiagnosticService implements AutoCloseable
     {
     }
 
+    /**
+     * Tuner spectrum values in decibels across the analysed band, which is centered on centerFrequencyHz and
+     * sampleRateHz wide.
+     */
+    public record SpectrumValues(long centerFrequencyHz, int sampleRateHz, float[] decibels)
+    {
+        static SpectrumValues decode(DiagnosticStreamFrame frame)
+        {
+            byte[] encoded = frame.encoded();
+            int count = frame.valueCount();
+            java.nio.ByteBuffer buffer = java.nio.ByteBuffer.wrap(encoded).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+            buffer.position(encoded.length - count * Float.BYTES);
+            float[] values = new float[count];
+
+            for(int index = 0; index < count; index++)
+            {
+                values[index] = buffer.getFloat();
+            }
+
+            return new SpectrumValues(frame.centerFrequencyHz(), frame.sampleRateHz(), values);
+        }
+    }
+
     public record Target(String targetId, String label, String name, String serial, String tunerType,
                          long centerFrequencyHz, long sampleRateHz, int usableBandwidthHz,
                          int centerExclusionHalfBandwidthHz, int activeChannelCount)
@@ -772,6 +795,38 @@ public final class TunerDiagnosticService implements AutoCloseable
             }
 
             return null;
+        }
+
+        /**
+         * Waits for the next tuner spectrum frame and returns its values in decibels, for callers outside this
+         * package that don't read the binary frame format.
+         * @return spectrum, or null if none arrived before the timeout or the session closed
+         */
+        public SpectrumValues pollSpectrum(Duration timeout) throws InterruptedException
+        {
+            long deadline = System.nanoTime() + Objects.requireNonNull(timeout).toNanos();
+
+            for(;;)
+            {
+                long remaining = deadline - System.nanoTime();
+
+                if(remaining <= 0)
+                {
+                    return null;
+                }
+
+                DiagnosticStreamFrame frame = poll(Duration.ofNanos(remaining));
+
+                if(frame == null)
+                {
+                    return null;
+                }
+
+                if(frame.type() == DiagnosticStreamFrame.TYPE_TUNER_FFT)
+                {
+                    return SpectrumValues.decode(frame);
+                }
+            }
         }
 
         private boolean matchesAnalysis(DiagnosticStreamFrame frame)

@@ -148,6 +148,7 @@ public class SDRTrunk
             }
             ThemeManager.getInstance().initialize(mUserPreferences);
             mMainGui = new JFrame();
+            mRuntime.setDesktopWindow(mMainGui);
             MyEventBus.getGlobalEventBus().register(this);
             mResourceMonitor = new ResourceMonitor(mUserPreferences);
             IconFontSwing.register(FontAwesome.getIconFont());

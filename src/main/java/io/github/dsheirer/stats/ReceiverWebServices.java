@@ -306,6 +306,22 @@ public final class ReceiverWebServices implements AutoCloseable
         }
     }
 
+    /**
+     * Tuner spectrum sessions, or null if the web services could not start them.
+     */
+    public TunerDiagnosticService getTunerDiagnosticService()
+    {
+        return mTunerDiagnosticService;
+    }
+
+    /**
+     * Tuner settings, state and saving, or null if the web services could not start them.
+     */
+    public TunerSettingsService getTunerSettingsService()
+    {
+        return mTunerSettingsService;
+    }
+
     public synchronized void start()
     {
         if(mClosed) throw new IllegalStateException("Receiver web services are closed");

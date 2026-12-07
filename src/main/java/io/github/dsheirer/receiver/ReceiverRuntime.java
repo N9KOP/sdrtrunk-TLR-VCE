@@ -21,6 +21,8 @@ import io.github.dsheirer.database.settings.ApplicationSettingsStore;
 import io.github.dsheirer.health.HealthRegistry;
 import io.github.dsheirer.log.ApplicationLog;
 import io.github.dsheirer.log.ThinlineRadioLog;
+import io.github.dsheirer.audio.broadcast.thinline.ThinlineRadioServices;
+import javax.swing.JFrame;
 import io.github.dsheirer.map.MapSnapshotService;
 import io.github.dsheirer.metadata.site.SiteControlChannelLearner;
 import io.github.dsheirer.module.decode.event.DecodeEventViewService;
@@ -81,6 +83,7 @@ public final class ReceiverRuntime implements AutoCloseable
 
     private ApplicationLog mApplicationLog;
     private ThinlineRadioLog mThinlineRadioLog;
+    private volatile JFrame mDesktopWindow;
     private TunerManager mTuners;
     private ConfigurationManager mConfiguration;
     private ReceiverActivityService mActivity;
@@ -180,6 +183,14 @@ public final class ReceiverRuntime implements AutoCloseable
     public StatsWebServerService webServer() { return mWebServer; }
 
     /** Optional local-shell cleanup; receiver services never depend on the shell's event loop. */
+    /**
+     * Sets the desktop window that Thinline Radio remote desktop shows, when VCE runs with one.
+     */
+    public void setDesktopWindow(JFrame window)
+    {
+        mDesktopWindow = window;
+    }
+
     public synchronized void setBeforeShutdown(Runnable cleanup)
     {
         if(mState != State.RUNNING) throw new IllegalStateException("Receiver runtime is not running");
@@ -268,6 +279,11 @@ public final class ReceiverRuntime implements AutoCloseable
         processing.addBoundDecodeEventListener(mDecodeEvents.getBoundDecodeEventListener());
 
         mWebServices = new ReceiverWebServices(mPreferences, mConfiguration, mActivity, mDecodeEvents, mRemote);
+        mThinlineHealth.setRemoteServices(new ThinlineRadioServices(mPreferences, mConfiguration.getBroadcastModel(),
+            mConfiguration.getChannelModel(), processing, mConfiguration.getAliasModel(), mTuners,
+            mWebServices.getTunerSettingsService(), mWebServices.getTunerDiagnosticService(),
+            mConfiguration.getChannelAdministrationService(), mConfiguration.getAliasAdministrationService(),
+            mConfiguration.getStreamingAdministrationService(), () -> mDesktopWindow));
         mWebServices.setManagedRecordingCatalog(mRecordingCatalog);
         mWebServices.setManagedRecordingTranscriptionService(mTranscription);
         mWebServer = new StatsWebServerService(mPreferences, mWebServices);

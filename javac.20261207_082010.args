@@ -1,0 +1,6 @@
+-proc:none
+-d
+/tmp/parse
+--release
+21
+src/main/java/io/github/dsheirer/audio/broadcast/thinline/ThinlineRadioHealthReporter.java
