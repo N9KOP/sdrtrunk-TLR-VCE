@@ -61,7 +61,7 @@ class StreamingAdminHttpTest
             var options=send(client,root,"GET","/options",admin,null,null);
             assertEquals(200,options.statusCode());
             JsonNode data=JSON.readTree(options.body()).path("data");
-            assertEquals(9,data.path("providers").size());
+            assertEquals(11,data.path("providers").size());
             String body=JSON.writeValueAsString(Map.of("provider","BROADCASTIFY_CALL","settings",Map.of("name","County","api_key","fixture-stream-key")));
             assertEquals(403,send(client,root,"POST","",admin,null,body).statusCode());
             var created=send(client,root,"POST","",admin,admin.csrf(),body);
