@@ -227,6 +227,7 @@ class ChannelDefinitionCodecTest
         AliasListDefinition p25Aliases = aliasList(4, AliasListFamily.P25);
         Map<String,Object> p25 = new LinkedHashMap<>(mRegistry.require("p25-phase2").defaultSettings());
         p25.put("ignore_encrypted_calls", true);
+        p25.put("ignore_unaliased_talkgroups", true);
         p25.put("auto_detect_scramble_parameters", false);
         p25.put("scramble_wacn", 0xBEE00L);
         p25.put("scramble_system", 0x49FL);
@@ -237,6 +238,7 @@ class ChannelDefinitionCodecTest
         assertEquals(0x49F, p25Read.settings().get("scramble_system"));
         assertEquals(0x293, p25Read.settings().get("scramble_nac"));
         assertEquals(true, p25Read.settings().get("ignore_encrypted_calls"));
+        assertEquals(true, p25Read.settings().get("ignore_unaliased_talkgroups"));
         assertTrue(p25Read.source().frequenciesHz().contains(851_012_500L));
     }
 

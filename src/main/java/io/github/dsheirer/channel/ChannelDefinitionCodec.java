@@ -265,6 +265,7 @@ public final class ChannelDefinitionCodec
         settings.put("traffic_channel_pool_size", p25.getTrafficChannelPoolSize());
         settings.put("ignore_data_calls", p25.getIgnoreDataCalls());
         settings.put("ignore_encrypted_calls", p25.getIgnoreEncryptedCalls());
+        settings.put("ignore_unaliased_talkgroups", p25.getIgnoreUnaliasedTalkgroups());
         settings.put("learn_announced_control_channels", p25.getLearnAnnouncedControlChannels());
         settings.put("use_bandplan_override", p25.getUseP25BandplanOverride());
     }
@@ -422,6 +423,7 @@ public final class ChannelDefinitionCodec
         target.setTrafficChannelPoolSize(integer(settings, "traffic_channel_pool_size"));
         target.setIgnoreDataCalls(bool(settings, "ignore_data_calls"));
         target.setIgnoreEncryptedCalls(bool(settings, "ignore_encrypted_calls"));
+        target.setIgnoreUnaliasedTalkgroups(bool(settings, "ignore_unaliased_talkgroups"));
         target.setLearnAnnouncedControlChannels(bool(settings, "learn_announced_control_channels"));
         target.setUseP25BandplanOverride(bool(settings, "use_bandplan_override"));
         if(existing != null && existing.getDecodeConfiguration() instanceof DecodeConfigP25 current)

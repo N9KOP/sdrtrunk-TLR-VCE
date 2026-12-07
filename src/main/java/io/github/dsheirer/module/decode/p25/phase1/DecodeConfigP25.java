@@ -40,6 +40,7 @@ public abstract class DecodeConfigP25 extends DecodeConfiguration
     private int mTrafficChannelPoolSize = TRAFFIC_CHANNEL_LIMIT_DEFAULT;
     private boolean mIgnoreDataCalls = false;
     private boolean mIgnoreEncryptedCalls = false;
+    private boolean mIgnoreUnaliasedTalkgroups = false;
     private boolean mLearnAnnouncedControlChannels = false;
     private boolean mUseP25BandplanOverride = false;
     private List<Long> mLearnedControlFrequencies = new CopyOnWriteArrayList<>();
@@ -73,6 +74,24 @@ public abstract class DecodeConfigP25 extends DecodeConfiguration
     public void setIgnoreEncryptedCalls(boolean ignore)
     {
         mIgnoreEncryptedCalls = ignore;
+    }
+
+    /**
+     * Indicates if the traffic channel manager should not allocate (ie tune) a traffic channel for a channel grant
+     * to a talkgroup or patch group that has no alias in the channel's alias list.
+     */
+    @JacksonXmlProperty(isAttribute = true, localName = "ignore_unaliased_talkgroups")
+    public boolean getIgnoreUnaliasedTalkgroups()
+    {
+        return mIgnoreUnaliasedTalkgroups;
+    }
+
+    /**
+     * Sets whether grants to talkgroups without an alias in the channel's alias list are left untuned.
+     */
+    public void setIgnoreUnaliasedTalkgroups(boolean ignore)
+    {
+        mIgnoreUnaliasedTalkgroups = ignore;
     }
 
     public boolean getLearnAnnouncedControlChannels()

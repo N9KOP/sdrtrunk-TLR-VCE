@@ -254,6 +254,7 @@ public class DecoderFactory
             p25TrafficChannelManager = new P25TrafficChannelManager(channel,
                 userPreferences.getP25BandplanOverrideRegistry(), userPreferences.getP25IdentityResolver(),
                 voiceDecryptionModuleLoaded(userPreferences));
+            p25TrafficChannelManager.setAliasList(aliasList);
         }
         else if(trafficChannelManager instanceof P25TrafficChannelManager p25)
         {
@@ -355,6 +356,7 @@ public class DecoderFactory
                 userPreferences.getP25BandplanOverrideRegistry(), userPreferences.getP25IdentityResolver(),
                 voiceDecryptionModuleLoaded(userPreferences));
             primaryTCM.setChannelActivityModel(channelActivityModel);
+            primaryTCM.setAliasList(aliasList);
             modules.add(primaryTCM);
             modules.add(new P25P1DecoderState(channel, primaryTCM));
         }
@@ -828,6 +830,7 @@ public class DecoderFactory
                     DecodeConfigP25Phase1 copyP25 = new DecodeConfigP25Phase1();
                     copyP25.setIgnoreDataCalls(originalP25.getIgnoreDataCalls());
                     copyP25.setIgnoreEncryptedCalls(originalP25.getIgnoreEncryptedCalls());
+                    copyP25.setIgnoreUnaliasedTalkgroups(originalP25.getIgnoreUnaliasedTalkgroups());
                     copyP25.setLearnAnnouncedControlChannels(originalP25.getLearnAnnouncedControlChannels());
                     copyP25.setLearnedControlFrequencies(originalP25.getLearnedControlFrequencies());
                     copyP25.setModulation(originalP25.getModulation());
@@ -844,6 +847,7 @@ public class DecoderFactory
                     DecodeConfigP25Phase2 copyP25P2 = new DecodeConfigP25Phase2();
                     copyP25P2.setIgnoreDataCalls(originalP25P2.getIgnoreDataCalls());
                     copyP25P2.setIgnoreEncryptedCalls(originalP25P2.getIgnoreEncryptedCalls());
+                    copyP25P2.setIgnoreUnaliasedTalkgroups(originalP25P2.getIgnoreUnaliasedTalkgroups());
                     copyP25P2.setLearnAnnouncedControlChannels(
                         originalP25P2.getLearnAnnouncedControlChannels());
                     copyP25P2.setLearnedControlFrequencies(originalP25P2.getLearnedControlFrequencies());

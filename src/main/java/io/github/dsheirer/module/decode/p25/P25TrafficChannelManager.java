@@ -18,6 +18,8 @@
  */
 package io.github.dsheirer.module.decode.p25;
 
+import io.github.dsheirer.alias.AliasList;
+
 import io.github.dsheirer.module.decode.p25.phase1.message.lc.motorola.LCMotorolaBaseStationId;
 import io.github.dsheirer.module.decode.p25.telemetry.P25NetworkConfigurationSnapshot;
 import io.github.dsheirer.module.decode.p25.telemetry.P25VoiceBsiTracker;
@@ -162,6 +164,8 @@ public class P25TrafficChannelManager extends TrafficChannelManager implements I
         ENCRYPTED_CALL_IGNORED + " - PHASE 1 CHANNEL GRANT";
     private static final String PHASE_2_ENCRYPTED_CALL_IGNORED =
         ENCRYPTED_CALL_IGNORED + " - PHASE 2 CHANNEL GRANT";
+    private static final String PHASE_1_UNALIASED_TALKGROUP_IGNORED = "IGNORED: PHASE 1 UNALIASED TALKGROUP";
+    private static final String PHASE_2_UNALIASED_TALKGROUP_IGNORED = "IGNORED: PHASE 2 UNALIASED TALKGROUP";
     private static final String PHASE_1_CALL_DETAILS = "PHASE 1 CALL ";
     private static final int MAX_REMOTE_TRAFFIC_GENERATION_TOMBSTONES = 2_048;
 
@@ -197,6 +201,8 @@ public class P25TrafficChannelManager extends TrafficChannelManager implements I
     private Listener<IMessage> mMessageListener;
     private boolean mIgnoreDataCalls;
     private boolean mIgnoreEncryptedCalls;
+    private boolean mIgnoreUnaliasedTalkgroups;
+    private AliasList mAliasList;
     private final BooleanSupplier mVoiceDecryptionModuleLoaded;
     private ChannelActivityModel mChannelActivityModel;
     //Used only for data calls
@@ -319,6 +325,7 @@ public class P25TrafficChannelManager extends TrafficChannelManager implements I
             // control grants as ignored.
             mIgnoreDataCalls = mGrantAllocationEnabled && phase1.getIgnoreDataCalls();
             mIgnoreEncryptedCalls = mGrantAllocationEnabled && phase1.getIgnoreEncryptedCalls();
+            mIgnoreUnaliasedTalkgroups = mGrantAllocationEnabled && phase1.getIgnoreUnaliasedTalkgroups();
             createPhase1TrafficChannels(phase1.getTrafficChannelPoolSize(), phase1);
             DecodeConfigP25Phase2 phase2TrafficConfig = new DecodeConfigP25Phase2();
             phase2TrafficConfig.setIgnoreDataCalls(mIgnoreDataCalls);
@@ -329,6 +336,7 @@ public class P25TrafficChannelManager extends TrafficChannelManager implements I
         {
             mIgnoreDataCalls = mGrantAllocationEnabled && phase2.getIgnoreDataCalls();
             mIgnoreEncryptedCalls = mGrantAllocationEnabled && phase2.getIgnoreEncryptedCalls();
+            mIgnoreUnaliasedTalkgroups = mGrantAllocationEnabled && phase2.getIgnoreUnaliasedTalkgroups();
             DecodeConfigP25Phase1 phase1TrafficConfig = new DecodeConfigP25Phase1();
             phase1TrafficConfig.setIgnoreDataCalls(mIgnoreDataCalls);
             phase1TrafficConfig.setIgnoreEncryptedCalls(mIgnoreEncryptedCalls);
@@ -2540,7 +2548,7 @@ public class P25TrafficChannelManager extends TrafficChannelManager implements I
             //Even though we have a tracked event, the initial channel grant may have been rejected.  Check to see if there
             //is a traffic channel allocated.  If not, allocate one and update the event description.
             if(mGrantAllocationEnabled && needsAllocation && !skipEncryptedAllocation &&
-                !shouldIgnoreDataCall(isDataChannelGrant, decodeEventType))
+                !shouldIgnoreDataCall(isDataChannelGrant, decodeEventType) && !shouldIgnoreUnaliasedTalkgroup(ic))
             {
                 Channel trafficChannel = mAvailablePhase1TrafficChannelQueue.poll();
 
@@ -2583,6 +2591,19 @@ public class P25TrafficChannelManager extends TrafficChannelManager implements I
                 broadcast(tracker, timestamp);
             }
 
+            return;
+        }
+
+        if(shouldIgnoreUnaliasedTalkgroup(ic) && !mAllocatedTrafficChannelMap.containsKey(frequency))
+        {
+            P25ChannelGrantEvent event = P25ChannelGrantEvent.builder(decodeEventType, timestamp, serviceOptions)
+                .channelDescriptor(apco25Channel)
+                .details(PHASE_1_UNALIASED_TALKGROUP_IGNORED + (serviceOptions != null ? " " + serviceOptions : ""))
+                .identifiers(ic)
+                .build();
+            tracker = createTracker(event, frequency, TimeslotMessage.TIMESLOT_1);
+            tally(tracker, CallOutcome.IGNORED);
+            broadcast(tracker, timestamp);
             return;
         }
 
@@ -2694,7 +2715,7 @@ public class P25TrafficChannelManager extends TrafficChannelManager implements I
             //Even though we have a tracked event, the initial channel grant may have been rejected.  Check to see if there
             //is a traffic channel allocated.  If not, allocate one and update the event description.
             if(mGrantAllocationEnabled && needsAllocation && !skipEncryptedAllocation &&
-                !shouldIgnoreDataCall(isDataChannelGrant, decodeEventType))
+                !shouldIgnoreDataCall(isDataChannelGrant, decodeEventType) && !shouldIgnoreUnaliasedTalkgroup(ic))
             {
                 Channel trafficChannel = mAvailablePhase2TrafficChannelQueue.poll();
 
@@ -2726,6 +2747,21 @@ public class P25TrafficChannelManager extends TrafficChannelManager implements I
 
             tracker = createTracker(event, frequency, TimeslotMessage.TIMESLOT_1);
             tally(tracker, CallOutcome.DATA);
+            broadcast(tracker, timestamp);
+            return;
+        }
+
+        if(shouldIgnoreUnaliasedTalkgroup(ic) && !mAllocatedTrafficChannelMap.containsKey(frequency) &&
+            frequency != getCurrentControlFrequency())
+        {
+            P25ChannelGrantEvent event = P25ChannelGrantEvent.builder(decodeEventType, timestamp, serviceOptions)
+                .channelDescriptor(apco25Channel)
+                .details(PHASE_2_UNALIASED_TALKGROUP_IGNORED + (serviceOptions != null ? " " + serviceOptions : ""))
+                .identifiers(ic)
+                .timeslot(apco25Channel.getTimeslot())
+                .build();
+            tracker = createTracker(event, frequency, timeslot);
+            tally(tracker, CallOutcome.IGNORED);
             broadcast(tracker, timestamp);
             return;
         }
@@ -2764,6 +2800,32 @@ public class P25TrafficChannelManager extends TrafficChannelManager implements I
         }
 
         broadcast(tracker, timestamp);
+    }
+
+    /**
+     * Sets the control channel's alias list, used to find talkgroups without an alias when the channel is set to
+     * ignore them.
+     */
+    public void setAliasList(AliasList aliasList)
+    {
+        mAliasList = aliasList;
+    }
+
+    /**
+     * Grants to a talkgroup or patch group with no alias in the channel's alias list get no traffic channel when the
+     * channel is set to ignore unaliased talkgroups.
+     */
+    private boolean shouldIgnoreUnaliasedTalkgroup(IdentifierCollection ic)
+    {
+        if(!mIgnoreUnaliasedTalkgroups || mAliasList == null || ic == null)
+        {
+            return false;
+        }
+
+        Identifier to = ic.getToIdentifier();
+
+        return to != null && (to.getForm() == Form.TALKGROUP || to.getForm() == Form.PATCH_GROUP) &&
+            mAliasList.getAliases(to).isEmpty();
     }
 
     /** Data event types also cover vendor grants absent from the standard data-opcode set. */
