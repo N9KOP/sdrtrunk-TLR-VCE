@@ -204,8 +204,9 @@ public final class StreamingConfigurationCodec
             fields.add(secret("password", "Password", "Password"));
             fields.add(number("delay", "Delivery delay (milliseconds)", "Delay", 0, 604800000L, long.class, true));
         }
-        else if(!(configuration instanceof ThinlineRadioCoreConfiguration))
-            fields.add(secret("api_key", "API key", "ApiKey"));
+        else if(configuration instanceof ThinlineRadioCoreConfiguration)
+            fields.add(secret("api_key", "Site key", "ApiKey"));
+        else fields.add(secret("api_key", "API key", "ApiKey"));
         if(configuration instanceof BroadcastifyCallConfiguration)
         {
             fields.add(number("system_id", "System ID", "SystemID", 0, Integer.MAX_VALUE, int.class, false));
@@ -220,6 +221,18 @@ public final class StreamingConfigurationCodec
         }
         if(configuration instanceof RdioScannerConfiguration)
             fields.add(number("system_id", "System ID", "SystemID", 0, Integer.MAX_VALUE, int.class, false));
+        if(configuration instanceof ThinlineRadioCoreConfiguration)
+        {
+            fields.add(flag("site_health", "Report site health to Thinline Radio", "isSiteHealth", "SiteHealth", false));
+            fields.add(flag("alert_tuner", "Site health alert: tuner error", "isAlertTuner", "AlertTuner", true));
+            fields.add(flag("alert_control", "Site health alert: control channel lost", "isAlertControl", "AlertControl",
+                true));
+            fields.add(flag("alert_overflow", "Site health alert: sample overflow", "isAlertOverflow", "AlertOverflow",
+                true));
+            fields.add(flag("alert_offline", "Site health alert: site offline", "isAlertOffline", "AlertOffline", true));
+            fields.add(flag("alert_uploader", "Site health alert: upload stream error", "isAlertUploader",
+                "AlertUploader", true));
+        }
         if(configuration instanceof OpenMHzConfiguration) fields.add(text("system_name", "System short name", "SystemName", false));
         if(configuration instanceof RadioResolveConfiguration)
         {

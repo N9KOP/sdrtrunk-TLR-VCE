@@ -209,6 +209,64 @@ class ThinlineRadioCoreBroadcasterTest
         assertFalse(site.awaitUpload(400, TimeUnit.MILLISECONDS));
     }
 
+    @Test
+    void ownSiteKeyAndUrlTakePriorityOverSiteDefaults() throws Exception
+    {
+        MockSiteControl site = MockSiteControl.start();
+        mCleanup.add(site);
+
+        String ownKey = "own-site-key-" + UUID.randomUUID();
+        UserPreferences preferences = new UserPreferences();
+        preferences.getThinlineRadioPreference().setApiKey("default-site-key");
+        preferences.getThinlineRadioPreference().setUrl("http://127.0.0.1:1");
+
+        ThinlineRadioCoreConfiguration configuration = new ThinlineRadioCoreConfiguration();
+        configuration.setName("CORE - NORTH");
+        configuration.setHost("http://127.0.0.1:" + site.port() + "/api/call-upload");
+        configuration.setSystemID(4);
+        configuration.setApiKey(ownKey);
+        ThinlineRadioCoreBroadcaster broadcaster =
+            new ThinlineRadioCoreBroadcaster(configuration, new AliasModel(), preferences);
+        mCleanup.add(broadcaster::stop);
+        broadcaster.start();
+
+        assertTrue(site.awaitWelcome(5, TimeUnit.SECONDS), "own server never welcomed Core");
+        assertTrue(awaitConnected(broadcaster, 5, TimeUnit.SECONDS));
+        JsonNode hello = site.awaitMessage(node -> "hello".equals(node.path("type").asText()), 5, TimeUnit.SECONDS)
+            .orElseThrow();
+        assertEquals(ownKey, hello.path("key").asText());
+    }
+
+    @Test
+    void streamWithoutSiteKeyUsesSiteDefaults()
+    {
+        UserPreferences preferences = new UserPreferences();
+        preferences.getThinlineRadioPreference().setApiKey(" default-site-key ");
+        preferences.getThinlineRadioPreference().setUrl("https://default.example/");
+
+        ThinlineRadioCoreConfiguration shared = new ThinlineRadioCoreConfiguration();
+        shared.setHost("https://stream.example/api/call-upload");
+        shared.setApiKey("");
+        assertEquals("default-site-key",
+            ThinlineRadioCoreBroadcaster.siteKey(shared, preferences.getThinlineRadioPreference()));
+        assertEquals("https://default.example",
+            ThinlineRadioCoreBroadcaster.server(shared, preferences.getThinlineRadioPreference()));
+
+        ThinlineRadioCoreConfiguration own = new ThinlineRadioCoreConfiguration();
+        own.setHost("https://stream.example/api/call-upload");
+        own.setApiKey(" own-key ");
+        assertEquals("own-key", ThinlineRadioCoreBroadcaster.siteKey(own, preferences.getThinlineRadioPreference()));
+        assertEquals("https://stream.example",
+            ThinlineRadioCoreBroadcaster.server(own, preferences.getThinlineRadioPreference()));
+
+        preferences.getThinlineRadioPreference().setUrl("");
+        assertEquals("https://stream.example",
+            ThinlineRadioCoreBroadcaster.server(shared, preferences.getThinlineRadioPreference()));
+        assertEquals(null, ThinlineRadioHealthReporter.serverUrl("scanner.example"));
+        assertEquals("wss://scanner.example/api/sdrtrunk",
+            ThinlineRadioHealthReporter.socketUrl("https://scanner.example"));
+    }
+
     private static boolean awaitConnected(ThinlineRadioCoreBroadcaster broadcaster, long timeout, TimeUnit unit)
         throws InterruptedException
     {

@@ -130,7 +130,7 @@ class StreamingAdministrationServiceTest
             else
             {
                 assertTrue(StreamingConfigurationCodec.view(renamed).configuredCredentials().isEmpty(),
-                    "Thinline Radio Core uses the site-control key from preferences");
+                    "Providers without a secret field report no stored credentials");
             }
             assertThrows(IllegalArgumentException.class,() -> StreamingConfigurationCodec.apply(saved,Map.of("configuration_id","other")));
             assertThrows(IllegalArgumentException.class,() -> StreamingConfigurationCodec.apply(saved,Map.of("maximum_recording_age",1.5)));

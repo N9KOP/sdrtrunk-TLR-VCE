@@ -686,12 +686,12 @@ export function createStreamingWorkspace(deps) {
   pageMeta.append(note, freshness);
 
   const thinlineCard = node('section', 'streaming-thinline-site ui-surface');
-  thinlineCard.append(node('h2', 'streaming-destination-title', 'Thinline Radio site control'));
+  thinlineCard.append(node('h2', 'streaming-destination-title', 'Thinline Radio site defaults'));
   thinlineCard.append(node('p', 'muted',
-    'Core destinations use this site key and URL. Leave per-stream API keys empty for Thinline Radio Core.'));
+    'Thinline Radio Core destinations without their own site key use this site key and URL. Set a site key and site health on each Core destination to use a different server.'));
   const thinlineForm = node('form', 'admin-form ui-form-workflow-inset');
-  const thinlineEnabledToggle = uiToggleField('Report site health / enable Core websocket', false, 'Enable Thinline site control',
-    'Required for Thinline Radio Core destinations.');
+  const thinlineEnabledToggle = uiToggleField('Report site health', false, 'Report site health to the default Thinline Radio server',
+    'Sends tuner, channel and stream health to this server, with all site health alerts on.');
   const thinlineEnabled = thinlineEnabledToggle.querySelector('input');
   // Shared toggles keep their On/Off label in step with the checkbox; set both when loading saved settings.
   const setUiToggle = (toggleInput, checked) => {
@@ -702,13 +702,13 @@ export function createStreamingWorkspace(deps) {
   const thinlineUrl = input('text');
   thinlineUrl.placeholder = 'https://scanner.example.com';
   const thinlineKey = input('password');
-  thinlineKey.placeholder = 'Site control API key';
+  thinlineKey.placeholder = 'Site key';
   const thinlineFeedback = node('div');
   thinlineFeedback.setAttribute('role', 'status');
   thinlineForm.append(
     thinlineEnabledToggle,
-    formField('Thinline Radio URL', thinlineUrl),
-    formField('Site control API key', thinlineKey),
+    formField('Default Thinline Radio URL', thinlineUrl),
+    formField('Default site key', thinlineKey),
     thinlineFeedback);
   const thinlineActions = node('div', 'ui-action-row');
   const saveThinline = button('Save site settings', null, true);
@@ -723,7 +723,7 @@ export function createStreamingWorkspace(deps) {
       setUiToggle(thinlineEnabled, !!settings.enabled);
       thinlineUrl.value = settings.url || '';
       thinlineKey.placeholder = settings.api_key_configured ? 'Site key saved — enter a new key to replace it' :
-        'Site control API key';
+        'Site key';
       thinlineFeedback.replaceChildren();
     } catch (error) {
       if (error.name !== 'AbortError') showError(thinlineFeedback, error);

@@ -25,13 +25,23 @@ import io.github.dsheirer.audio.broadcast.BroadcastServerType;
 import io.github.dsheirer.audio.broadcast.rdioscanner.RdioScannerConfiguration;
 
 /**
- * Thinline Radio Core stream configuration.
+ * Thinline Radio Core stream.  The API key field stores this stream's site key; there is no upload key.
  *
- * <p>Core destinations hold completed calls and upload only when ThinLine asks. The per-stream API key is unused;
- * the site-control key from Thinline preferences authenticates the websocket and Core uploads.</p>
+ * <p>A Core stream with no site key of its own uses the default site key and URL from the Thinline Radio site
+ * defaults, so playlists from Thinline releases that kept one site key for every Core stream keep working.</p>
+ *
+ * <p>The stream can also report site health (tuners, channels and Thinline Radio streams) to its Thinline Radio
+ * server, with the alerts that the server should raise.</p>
  */
 public class ThinlineRadioCoreConfiguration extends RdioScannerConfiguration
 {
+    private boolean mSiteHealth;
+    private boolean mAlertTuner = true;
+    private boolean mAlertControl = true;
+    private boolean mAlertOverflow = true;
+    private boolean mAlertOffline = true;
+    private boolean mAlertUploader = true;
+
     public ThinlineRadioCoreConfiguration()
     {
         this(BroadcastFormat.MP3);
@@ -50,13 +60,97 @@ public class ThinlineRadioCoreConfiguration extends RdioScannerConfiguration
     }
 
     /**
-     * Core destinations are valid when a host and system id are present. The site-control API key lives in
-     * preferences, so an empty per-stream key is allowed.
+     * Core streams are valid with a server and a system id.  The site key may come from the site defaults, so an
+     * empty per-stream key is allowed here; the stream reports a configuration error at start if neither has one.
      */
     @Override
     public boolean isValid()
     {
         return getSystemID() > 0 && getHost() != null && !getHost().isBlank();
+    }
+
+    /**
+     * Indicates if this stream reports site health to its Thinline Radio server.  Default is false.
+     */
+    @JacksonXmlProperty(isAttribute = true, localName = "site_health")
+    public boolean isSiteHealth()
+    {
+        return mSiteHealth;
+    }
+
+    public void setSiteHealth(boolean siteHealth)
+    {
+        mSiteHealth = siteHealth;
+    }
+
+    /**
+     * Server raises an alert for a tuner error.  Default is true.
+     */
+    @JacksonXmlProperty(isAttribute = true, localName = "alert_tuner")
+    public boolean isAlertTuner()
+    {
+        return mAlertTuner;
+    }
+
+    public void setAlertTuner(boolean alert)
+    {
+        mAlertTuner = alert;
+    }
+
+    /**
+     * Server raises an alert for a trunking channel that loses its control channel.  Default is true.
+     */
+    @JacksonXmlProperty(isAttribute = true, localName = "alert_control")
+    public boolean isAlertControl()
+    {
+        return mAlertControl;
+    }
+
+    public void setAlertControl(boolean alert)
+    {
+        mAlertControl = alert;
+    }
+
+    /**
+     * Server raises an alert for channel sample buffer overflow.  Default is true.
+     */
+    @JacksonXmlProperty(isAttribute = true, localName = "alert_overflow")
+    public boolean isAlertOverflow()
+    {
+        return mAlertOverflow;
+    }
+
+    public void setAlertOverflow(boolean alert)
+    {
+        mAlertOverflow = alert;
+    }
+
+    /**
+     * Server raises an alert when the site stops reporting.  Default is true.
+     */
+    @JacksonXmlProperty(isAttribute = true, localName = "alert_offline")
+    public boolean isAlertOffline()
+    {
+        return mAlertOffline;
+    }
+
+    public void setAlertOffline(boolean alert)
+    {
+        mAlertOffline = alert;
+    }
+
+    /**
+     * Server raises an alert for a Thinline Radio upload stream error.  Default is true.
+     */
+    @JacksonXmlProperty(isAttribute = true, localName = "alert_uploader")
+    public boolean isAlertUploader()
+    {
+        return mAlertUploader;
+    }
+
+    public void setAlertUploader(boolean alert)
+    {
+        mAlertUploader = alert;
     }
 
     @Override
@@ -69,6 +163,12 @@ public class ThinlineRadioCoreConfiguration extends RdioScannerConfiguration
         copy.setApiKey(getApiKey());
         copy.setEnabled(isEnabled());
         copy.setMaximumRecordingAge(getMaximumRecordingAge());
+        copy.setSiteHealth(isSiteHealth());
+        copy.setAlertTuner(isAlertTuner());
+        copy.setAlertControl(isAlertControl());
+        copy.setAlertOverflow(isAlertOverflow());
+        copy.setAlertOffline(isAlertOffline());
+        copy.setAlertUploader(isAlertUploader());
         return copy;
     }
 }

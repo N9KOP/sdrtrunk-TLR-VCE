@@ -20,6 +20,7 @@ import io.github.dsheirer.database.SdrTrunkDatabasePath;
 import io.github.dsheirer.database.settings.ApplicationSettingsStore;
 import io.github.dsheirer.health.HealthRegistry;
 import io.github.dsheirer.log.ApplicationLog;
+import io.github.dsheirer.log.ThinlineRadioLog;
 import io.github.dsheirer.map.MapSnapshotService;
 import io.github.dsheirer.metadata.site.SiteControlChannelLearner;
 import io.github.dsheirer.module.decode.event.DecodeEventViewService;
@@ -79,6 +80,7 @@ public final class ReceiverRuntime implements AutoCloseable
     private boolean mPreDrainCleanupSafe = true;
 
     private ApplicationLog mApplicationLog;
+    private ThinlineRadioLog mThinlineRadioLog;
     private TunerManager mTuners;
     private ConfigurationManager mConfiguration;
     private ReceiverActivityService mActivity;
@@ -213,6 +215,8 @@ public final class ReceiverRuntime implements AutoCloseable
     {
         mApplicationLog = new ApplicationLog(mPreferences);
         mApplicationLog.start();
+        mThinlineRadioLog = new ThinlineRadioLog(mPreferences);
+        mThinlineRadioLog.start();
         //Load before TunerManager initializes generated SDRplay native bindings.
         if(SDRPlayLibraryHelper.LOADED) LOGGER.info("SDRPlay API native library preemptively loaded");
         ThreadPool.logSettings();
@@ -257,7 +261,8 @@ public final class ReceiverRuntime implements AutoCloseable
                 mPreferences.getRecordPreference(), () -> mRecording.getQueueStatus().queuedSourceBytes() > 0);
         mStreaming = new AudioStreamingManager(mConfiguration.getBroadcastModel(), BroadcastFormat.MP3,
             mPreferences, mActivity::receiveStreamedCall);
-        mThinlineHealth = new ThinlineRadioHealthReporter(mPreferences, mConfiguration.getBroadcastModel());
+        mThinlineHealth = new ThinlineRadioHealthReporter(mConfiguration.getBroadcastModel(),
+            mConfiguration.getChannelModel(), mConfiguration.getChannelProcessingManager(), mTuners, mPreferences);
         ChannelProcessingManager processing = mConfiguration.getChannelProcessingManager();
         mDecodeEvents = new DecodeEventViewService(processing, aliases);
         processing.addBoundDecodeEventListener(mDecodeEvents.getBoundDecodeEventListener());
@@ -451,6 +456,7 @@ public final class ReceiverRuntime implements AutoCloseable
         safe &= shutdownStep("JMBE decoder libraries", JmbeLibraryLoader.getInstance()::close);
         safe &= shutdownStep("pending receiver settings", ApplicationSettingsStore::flushPendingWritesNow);
         LOGGER.info("Receiver shutdown complete.");
+        if(mThinlineRadioLog != null) safe &= shutdownStep("thinline radio logging", mThinlineRadioLog::stop);
         if(mApplicationLog != null) safe &= shutdownStep("application logging", mApplicationLog::stop);
         return safe;
     }

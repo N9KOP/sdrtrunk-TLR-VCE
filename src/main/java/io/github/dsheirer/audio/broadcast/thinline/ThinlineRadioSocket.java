@@ -16,6 +16,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>
  * ****************************************************************************
  */
+
 package io.github.dsheirer.audio.broadcast.thinline;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -38,16 +39,18 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Shared websocket client for ThinLine site-control (/api/sdrtrunk).
+ * One websocket to Thinline Radio. SDRTrunk sends health and upload check-ins. The server sends commands.
  */
 public class ThinlineRadioSocket implements WebSocket.Listener
 {
     private static final Logger mLog = LoggerFactory.getLogger(ThinlineRadioSocket.class);
     private static final ObjectMapper MAPPER = new ObjectMapper();
-    private static final ConcurrentHashMap<String,ThinlineRadioSocket> SHARED = new ConcurrentHashMap<>();
+    private static final long CLOSE_DRAIN_SECONDS = 5;
+
+    private static final ConcurrentHashMap<String, ThinlineRadioSocket> SHARED = new ConcurrentHashMap<>();
     private static final HttpClient SHARED_CLIENT = HttpClient.newBuilder()
-        .connectTimeout(Duration.ofSeconds(10)).build();
-    private static final String CALL_UPLOAD_PATH = "/api/call-upload";
+        .connectTimeout(Duration.ofSeconds(10))
+        .build();
 
     private final HttpClient mHttpClient;
     private final List<Consumer<JsonNode>> mCommandListeners = new CopyOnWriteArrayList<>();
@@ -56,6 +59,7 @@ public class ThinlineRadioSocket implements WebSocket.Listener
     private final Object mSendLock = new Object();
     private final StringBuilder mText = new StringBuilder();
     private final AtomicBoolean mReady = new AtomicBoolean();
+
     private volatile WebSocket mWebSocket;
     private volatile String mUrl = "";
     private volatile String mApiKey = "";
@@ -67,6 +71,10 @@ public class ThinlineRadioSocket implements WebSocket.Listener
         mHttpClient = httpClient;
     }
 
+    /**
+     * Opens the site websocket, sends the site key, and waits for ThinLine to accept it.
+     * @return null when ThinLine welcomes the key, otherwise a message safe to show the user
+     */
     public static String testConnection(String host, String apiKey)
     {
         if(apiKey == null || apiKey.isBlank())
@@ -120,14 +128,16 @@ public class ThinlineRadioSocket implements WebSocket.Listener
         }
 
         String trimmed = host.trim();
-        if(trimmed.endsWith(CALL_UPLOAD_PATH))
+        String uploadPath = "/api/call-upload";
+        if(trimmed.endsWith(uploadPath))
         {
-            trimmed = trimmed.substring(0, trimmed.length() - CALL_UPLOAD_PATH.length());
+            trimmed = trimmed.substring(0, trimmed.length() - uploadPath.length());
         }
         while(trimmed.endsWith("/"))
         {
             trimmed = trimmed.substring(0, trimmed.length() - 1);
         }
+
         if(trimmed.startsWith("https://"))
         {
             return "wss://" + trimmed.substring("https://".length()) + "/api/sdrtrunk";
@@ -147,6 +157,89 @@ public class ThinlineRadioSocket implements WebSocket.Listener
             return "Could not reach ThinLine.";
         }
         return "Could not reach ThinLine. " + message;
+    }
+
+    private static final class TestListener implements WebSocket.Listener
+    {
+        private final String mApiKey;
+        private final CompletableFuture<String> mResult;
+        private final StringBuilder mText = new StringBuilder();
+
+        private TestListener(String apiKey, CompletableFuture<String> result)
+        {
+            mApiKey = apiKey;
+            mResult = result;
+        }
+
+        @Override
+        public void onOpen(WebSocket webSocket)
+        {
+            webSocket.request(1);
+            ObjectNode hello = MAPPER.createObjectNode();
+            hello.put("type", "hello");
+            hello.put("key", mApiKey);
+            try
+            {
+                webSocket.sendText(MAPPER.writeValueAsString(hello), true);
+            }
+            catch(Exception e)
+            {
+                mResult.complete("Could not send the site key.");
+                webSocket.abort();
+            }
+        }
+
+        @Override
+        public CompletionStage<?> onText(WebSocket webSocket, CharSequence data, boolean last)
+        {
+            mText.append(data);
+            if(last)
+            {
+                String message = mText.toString();
+                mText.setLength(0);
+                try
+                {
+                    JsonNode node = MAPPER.readTree(message);
+                    String type = node.path("type").asText("");
+                    if("welcome".equals(type))
+                    {
+                        mResult.complete(null);
+                    }
+                    else if("error".equals(type))
+                    {
+                        String error = node.path("error").asText("");
+                        if(error.contains("site control"))
+                        {
+                            mResult.complete("That key is not a site key. Use the site control key, not an upload key.");
+                        }
+                        else
+                        {
+                            mResult.complete(error.isBlank() ? "ThinLine refused the connection." : error);
+                        }
+                    }
+                }
+                catch(Exception e)
+                {
+                    mResult.complete("ThinLine sent a response SDRTrunk could not read.");
+                }
+                webSocket.sendClose(WebSocket.NORMAL_CLOSURE, "test");
+            }
+            webSocket.request(1);
+            return null;
+        }
+
+        @Override
+        public CompletionStage<?> onClose(WebSocket webSocket, int statusCode, String reason)
+        {
+            mResult.complete("ThinLine closed the connection.");
+            return null;
+        }
+
+        @Override
+        public void onError(WebSocket webSocket, Throwable error)
+        {
+            mResult.complete(reachableMessage(error));
+        }
     }
 
     static ThinlineRadioSocket share(String url, String apiKey)
@@ -234,10 +327,12 @@ public class ThinlineRadioSocket implements WebSocket.Listener
             closeSocket();
             return;
         }
+
         if(url.equals(mUrl) && apiKey.equals(mApiKey) && (mWebSocket != null || mConnecting))
         {
             return;
         }
+
         closeSocket();
         mUrl = url;
         mApiKey = apiKey;
@@ -265,7 +360,7 @@ public class ThinlineRadioSocket implements WebSocket.Listener
             return false;
         }
 
-        final String text;
+        String text;
         try
         {
             text = MAPPER.writeValueAsString(body);
@@ -291,7 +386,7 @@ public class ThinlineRadioSocket implements WebSocket.Listener
             return false;
         }
 
-        final String text;
+        String text;
         try
         {
             text = MAPPER.writeValueAsString(body);
@@ -320,7 +415,20 @@ public class ThinlineRadioSocket implements WebSocket.Listener
         mWebSocket = null;
         if(webSocket != null)
         {
-            webSocket.sendClose(1000, "bye");
+            //Closes after the messages already queued, such as a stream's core.bye or a final health report
+            synchronized(mSendLock)
+            {
+                mSendChain = mSendChain.copy().orTimeout(CLOSE_DRAIN_SECONDS, TimeUnit.SECONDS)
+                    .handle((ignored, error) -> null)
+                    .thenCompose(ignored -> webSocket.sendClose(WebSocket.NORMAL_CLOSURE, "bye"))
+                    .handle((sent, error) -> {
+                        if(error != null)
+                        {
+                            webSocket.abort();
+                        }
+                        return null;
+                    });
+            }
         }
     }
 
@@ -328,7 +436,8 @@ public class ThinlineRadioSocket implements WebSocket.Listener
     public void onOpen(WebSocket webSocket)
     {
         mWebSocket = webSocket;
-        webSocket.request(1L);
+        webSocket.request(1);
+
         ObjectNode hello = MAPPER.createObjectNode();
         hello.put("type", "hello");
         hello.put("key", mApiKey);
@@ -358,7 +467,7 @@ public class ThinlineRadioSocket implements WebSocket.Listener
             mText.setLength(0);
             handle(message);
         }
-        webSocket.request(1L);
+        webSocket.request(1);
         return null;
     }
 
@@ -378,12 +487,15 @@ public class ThinlineRadioSocket implements WebSocket.Listener
 
     private void disconnected(WebSocket webSocket)
     {
-        mReady.set(false);
+        if(mReady.getAndSet(false))
+        {
+            mLog.warn("Thinline Radio websocket disconnected {}", mUrl);
+        }
         if(mWebSocket == webSocket)
         {
             mWebSocket = null;
         }
-        for(Runnable listener : mClosedListeners)
+        for(Runnable listener: mClosedListeners)
         {
             listener.run();
         }
@@ -398,7 +510,8 @@ public class ThinlineRadioSocket implements WebSocket.Listener
             if("welcome".equals(type))
             {
                 mReady.set(true);
-                for(Runnable listener : mReadyListeners)
+                mLog.info("Thinline Radio websocket ready {}", mUrl);
+                for(Runnable listener: mReadyListeners)
                 {
                     listener.run();
                 }
@@ -406,7 +519,7 @@ public class ThinlineRadioSocket implements WebSocket.Listener
             }
             if("command".equals(type))
             {
-                for(Consumer<JsonNode> listener : mCommandListeners)
+                for(Consumer<JsonNode> listener: mCommandListeners)
                 {
                     listener.accept(node);
                 }
@@ -415,89 +528,6 @@ public class ThinlineRadioSocket implements WebSocket.Listener
         catch(Exception e)
         {
             mLog.debug("Ignoring Thinline Radio websocket message", e);
-        }
-    }
-
-    private static final class TestListener implements WebSocket.Listener
-    {
-        private final String mApiKey;
-        private final CompletableFuture<String> mResult;
-        private final StringBuilder mText = new StringBuilder();
-
-        private TestListener(String apiKey, CompletableFuture<String> result)
-        {
-            mApiKey = apiKey;
-            mResult = result;
-        }
-
-        @Override
-        public void onOpen(WebSocket webSocket)
-        {
-            webSocket.request(1L);
-            ObjectNode hello = MAPPER.createObjectNode();
-            hello.put("type", "hello");
-            hello.put("key", mApiKey);
-            try
-            {
-                webSocket.sendText(MAPPER.writeValueAsString(hello), true);
-            }
-            catch(Exception e)
-            {
-                mResult.complete("Could not send the site key.");
-                webSocket.abort();
-            }
-        }
-
-        @Override
-        public CompletionStage<?> onText(WebSocket webSocket, CharSequence data, boolean last)
-        {
-            mText.append(data);
-            if(last)
-            {
-                String message = mText.toString();
-                mText.setLength(0);
-                try
-                {
-                    JsonNode node = MAPPER.readTree(message);
-                    String type = node.path("type").asText("");
-                    if("welcome".equals(type))
-                    {
-                        mResult.complete(null);
-                    }
-                    else if("error".equals(type))
-                    {
-                        String error = node.path("error").asText("");
-                        if(error.contains("site control"))
-                        {
-                            mResult.complete("That key is not a site key. Use the site control key, not an upload key.");
-                        }
-                        else
-                        {
-                            mResult.complete(error.isBlank() ? "ThinLine refused the connection." : error);
-                        }
-                    }
-                }
-                catch(Exception e)
-                {
-                    mResult.complete("ThinLine sent a response SDRTrunk could not read.");
-                }
-                webSocket.sendClose(1000, "test");
-            }
-            webSocket.request(1L);
-            return null;
-        }
-
-        @Override
-        public CompletionStage<?> onClose(WebSocket webSocket, int statusCode, String reason)
-        {
-            mResult.complete("ThinLine closed the connection.");
-            return null;
-        }
-
-        @Override
-        public void onError(WebSocket webSocket, Throwable error)
-        {
-            mResult.complete(reachableMessage(error));
         }
     }
 }
