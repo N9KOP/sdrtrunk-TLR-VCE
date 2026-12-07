@@ -29,8 +29,6 @@ import io.github.dsheirer.preference.UserPreferences;
 import io.github.dsheirer.source.tuner.manager.TunerManager;
 import io.github.dsheirer.source.tuner.manager.TunerSettingsService;
 import io.github.dsheirer.stats.TunerDiagnosticService;
-import java.util.function.Supplier;
-import javax.swing.JFrame;
 
 /**
  * The receiver services that Thinline Radio remote control reads and changes through, so every remote change is
@@ -47,13 +45,12 @@ import javax.swing.JFrame;
  * @param channels channel administration
  * @param aliases alias administration
  * @param streams stream administration
- * @param window VCE's desktop window, or null while it has none
  */
 public record ThinlineRadioServices(UserPreferences preferences, BroadcastModel broadcastModel,
                                     ChannelModel channelModel, ChannelProcessingManager channelProcessingManager,
                                     AliasModel aliasModel, TunerManager tunerManager,
                                     TunerSettingsService tunerSettings, TunerDiagnosticService tunerSpectrum,
                                     ChannelAdministrationService channels, AliasAdministrationService aliases,
-                                    StreamingAdministrationService streams, Supplier<JFrame> window)
+                                    StreamingAdministrationService streams)
 {
 }

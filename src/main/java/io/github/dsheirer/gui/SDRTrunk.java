@@ -148,7 +148,12 @@ public class SDRTrunk
             }
             ThemeManager.getInstance().initialize(mUserPreferences);
             mMainGui = new JFrame();
-            mRuntime.setDesktopWindow(mMainGui);
+            if(mRuntime.getThinlineRadioHealthReporter() != null)
+            {
+                JFrame window = mMainGui;
+                mRuntime.getThinlineRadioHealthReporter().setDesktopFactory((send, ready) ->
+                    new io.github.dsheirer.gui.thinline.ThinlineRadioDesktop(() -> window, send, ready));
+            }
             MyEventBus.getGlobalEventBus().register(this);
             mResourceMonitor = new ResourceMonitor(mUserPreferences);
             IconFontSwing.register(FontAwesome.getIconFont());

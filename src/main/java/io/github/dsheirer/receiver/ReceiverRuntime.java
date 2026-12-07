@@ -22,7 +22,6 @@ import io.github.dsheirer.health.HealthRegistry;
 import io.github.dsheirer.log.ApplicationLog;
 import io.github.dsheirer.log.ThinlineRadioLog;
 import io.github.dsheirer.audio.broadcast.thinline.ThinlineRadioServices;
-import javax.swing.JFrame;
 import io.github.dsheirer.map.MapSnapshotService;
 import io.github.dsheirer.metadata.site.SiteControlChannelLearner;
 import io.github.dsheirer.module.decode.event.DecodeEventViewService;
@@ -83,7 +82,6 @@ public final class ReceiverRuntime implements AutoCloseable
 
     private ApplicationLog mApplicationLog;
     private ThinlineRadioLog mThinlineRadioLog;
-    private volatile JFrame mDesktopWindow;
     private TunerManager mTuners;
     private ConfigurationManager mConfiguration;
     private ReceiverActivityService mActivity;
@@ -184,11 +182,11 @@ public final class ReceiverRuntime implements AutoCloseable
 
     /** Optional local-shell cleanup; receiver services never depend on the shell's event loop. */
     /**
-     * Sets the desktop window that Thinline Radio remote desktop shows, when VCE runs with one.
+     * Thinline Radio site health and remote control, so the desktop app can give remote desktop its window.
      */
-    public void setDesktopWindow(JFrame window)
+    public ThinlineRadioHealthReporter getThinlineRadioHealthReporter()
     {
-        mDesktopWindow = window;
+        return mThinlineHealth;
     }
 
     public synchronized void setBeforeShutdown(Runnable cleanup)
@@ -283,7 +281,7 @@ public final class ReceiverRuntime implements AutoCloseable
             mConfiguration.getChannelModel(), processing, mConfiguration.getAliasModel(), mTuners,
             mWebServices.getTunerSettingsService(), mWebServices.getTunerDiagnosticService(),
             mConfiguration.getChannelAdministrationService(), mConfiguration.getAliasAdministrationService(),
-            mConfiguration.getStreamingAdministrationService(), () -> mDesktopWindow));
+            mConfiguration.getStreamingAdministrationService()));
         mWebServices.setManagedRecordingCatalog(mRecordingCatalog);
         mWebServices.setManagedRecordingTranscriptionService(mTranscription);
         mWebServer = new StatsWebServerService(mPreferences, mWebServices);

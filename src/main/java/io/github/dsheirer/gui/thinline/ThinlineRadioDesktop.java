@@ -17,7 +17,9 @@
  * ****************************************************************************
  */
 
-package io.github.dsheirer.audio.broadcast.thinline;
+package io.github.dsheirer.gui.thinline;
+
+import io.github.dsheirer.audio.broadcast.thinline.ThinlineRadioRemoteDesktop;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -51,7 +53,7 @@ import org.slf4j.LoggerFactory;
  * Streams the screen that shows the VCE window and applies mouse and keyboard input on that screen.  VCE plays call
  * audio in the browser rather than on this computer's speakers, so no desktop audio is sent.
  */
-class ThinlineRadioDesktop
+public class ThinlineRadioDesktop implements ThinlineRadioRemoteDesktop
 {
     private static final Logger mLog = LoggerFactory.getLogger(ThinlineRadioDesktop.class);
     private static final ObjectMapper MAPPER = new ObjectMapper();
@@ -72,7 +74,7 @@ class ThinlineRadioDesktop
 
     private final Supplier<JFrame> mFrame;
 
-    ThinlineRadioDesktop(Supplier<JFrame> frame, Predicate<ObjectNode> send, BooleanSupplier ready)
+    public ThinlineRadioDesktop(Supplier<JFrame> frame, Predicate<ObjectNode> send, BooleanSupplier ready)
     {
         mFrame = frame;
         mSend = send;
@@ -82,12 +84,14 @@ class ThinlineRadioDesktop
     /**
      * Indicates if there is a screen to show: VCE runs with its window, not headless.
      */
-    boolean isAvailable()
+    @Override
+    public boolean isAvailable()
     {
         return !GraphicsEnvironment.isHeadless() && mFrame.get() != null;
     }
 
-    void setEnabled(boolean enabled)
+    @Override
+    public void setEnabled(boolean enabled)
     {
         if(enabled)
         {
@@ -97,7 +101,8 @@ class ThinlineRadioDesktop
         stopLoop();
     }
 
-    void input(JsonNode command)
+    @Override
+    public void input(JsonNode command)
     {
         if(!mEnabled)
         {

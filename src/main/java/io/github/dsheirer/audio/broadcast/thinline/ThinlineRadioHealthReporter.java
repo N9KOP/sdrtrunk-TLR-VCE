@@ -98,6 +98,7 @@ public class ThinlineRadioHealthReporter
     private final Set<String> mKnownTrunked = new HashSet<>();
     private ScheduledFuture<?> mFuture;
     private volatile ThinlineRadioServices mRemoteServices;
+    private volatile ThinlineRadioRemoteDesktop.Factory mDesktopFactory;
 
     /**
      * Where a site report goes and which alerts the server should raise.
@@ -144,6 +145,14 @@ public class ThinlineRadioHealthReporter
     public void setRemoteServices(ThinlineRadioServices services)
     {
         mRemoteServices = services;
+    }
+
+    /**
+     * Sets how remote desktop is made, when VCE runs with a window.
+     */
+    public void setDesktopFactory(ThinlineRadioRemoteDesktop.Factory factory)
+    {
+        mDesktopFactory = factory;
     }
 
     /**
@@ -267,7 +276,7 @@ public class ThinlineRadioHealthReporter
             return thread;
         });
         private ThinlineRadioControl mControl;
-        private ThinlineRadioDesktop mDesktop;
+        private ThinlineRadioRemoteDesktop mDesktop;
         private final AtomicBoolean mReportNow = new AtomicBoolean();
         private final Set<String> mReportingUploads = new HashSet<>();
         private Settings mSettings;
@@ -466,7 +475,7 @@ public class ThinlineRadioHealthReporter
             {
                 case "desktop" ->
                 {
-                    ThinlineRadioDesktop desktop = desktop();
+                    ThinlineRadioRemoteDesktop desktop = desktop();
                     boolean enabled = command.path("enabled").asBoolean();
 
                     if(enabled && !desktop.isAvailable())
@@ -505,13 +514,18 @@ public class ThinlineRadioHealthReporter
             return mControl;
         }
 
-        private synchronized ThinlineRadioDesktop desktop()
+        private synchronized ThinlineRadioRemoteDesktop desktop()
         {
             if(mDesktop == null)
             {
-                ThinlineRadioServices services = mRemoteServices;
-                mDesktop = new ThinlineRadioDesktop(services == null ? () -> null : services.window(),
-                    mEndpoint::trySend, mEndpoint::isReady);
+                ThinlineRadioRemoteDesktop.Factory factory = mDesktopFactory;
+
+                if(factory == null)
+                {
+                    return ThinlineRadioRemoteDesktop.NONE;
+                }
+
+                mDesktop = factory.create(mEndpoint::trySend, mEndpoint::isReady);
             }
 
             return mDesktop;
