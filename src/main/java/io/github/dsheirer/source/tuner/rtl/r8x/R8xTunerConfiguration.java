@@ -18,6 +18,8 @@
  */
 package io.github.dsheirer.source.tuner.rtl.r8x;
 
+import com.fasterxml.jackson.dataformat.xml.annotation.JacksonXmlProperty;
+
 import io.github.dsheirer.source.tuner.rtl.RTL2832TunerConfiguration;
 
 /**
@@ -29,6 +31,7 @@ public abstract class R8xTunerConfiguration extends RTL2832TunerConfiguration
     private R8xEmbeddedTuner.MixerGain mMixerGain = R8xEmbeddedTuner.MixerGain.GAIN_105;
     private R8xEmbeddedTuner.LNAGain mLNAGain = R8xEmbeddedTuner.LNAGain.GAIN_222;
     private R8xEmbeddedTuner.VGAGain mVGAGain = R8xEmbeddedTuner.VGAGain.GAIN_210;
+    private boolean mNarrowIfFilter = false;
 
     /**
      * Default constructor for deserialization
@@ -86,5 +89,20 @@ public abstract class R8xTunerConfiguration extends RTL2832TunerConfiguration
     public void setVGAGain(R8xEmbeddedTuner.VGAGain vgaGain)
     {
         mVGAGain = vgaGain;
+    }
+
+    /**
+     * Narrows the IF filter to the sample rate instead of the default 6 MHz filter, to reject strong signals just
+     * outside the sampled band.
+     */
+    @JacksonXmlProperty(isAttribute = true, localName = "narrow_if_filter")
+    public boolean isNarrowIfFilter()
+    {
+        return mNarrowIfFilter;
+    }
+
+    public void setNarrowIfFilter(boolean narrow)
+    {
+        mNarrowIfFilter = narrow;
     }
 }

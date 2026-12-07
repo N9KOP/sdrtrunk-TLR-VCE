@@ -181,6 +181,8 @@ final class TunerSettingDefinitions
                 R8xTunerConfiguration::setLNAGain, (h,c,v) -> r8x(h).setLNAGain(v, true)).unavailableWhen(c -> manualReason(c.getMasterGain().name())));
             s.add(setting(t, R8xEmbeddedTuner.VGAGain.class, "vga_gain", "VGA gain", R8xTunerConfiguration::getVGAGain,
                 R8xTunerConfiguration::setVGAGain, (h,c,v) -> r8x(h).setVGAGain(v, true)).unavailableWhen(c -> manualReason(c.getMasterGain().name())));
+            s.add(setting(t, Boolean.class, "narrow_if_filter", "Narrow IF filter", R8xTunerConfiguration::isNarrowIfFilter,
+                R8xTunerConfiguration::setNarrowIfFilter, (h,c,v) -> ((RTL2832TunerController)h).setNarrowIfFilter(v)));
         }
     }
 

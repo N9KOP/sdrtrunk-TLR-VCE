@@ -18,6 +18,10 @@
  */
 package io.github.dsheirer.source.tuner.rtl;
 
+import io.github.dsheirer.source.tuner.rtl.r8x.R8xTunerConfiguration;
+
+import io.github.dsheirer.source.tuner.rtl.r8x.R8xEmbeddedTuner;
+
 import io.github.dsheirer.buffer.ByteNativeBufferFactory;
 import io.github.dsheirer.buffer.INativeBufferFactory;
 import io.github.dsheirer.source.SourceException;
@@ -66,6 +70,7 @@ public class RTL2832TunerController extends USBTunerController
     private Descriptor mDescriptor;
     private EmbeddedTuner mEmbeddedTuner;
     private long mTunedFrequency = 0;
+    private boolean mNarrowIfFilter = false;
     private boolean mBiasTEnabled = false;
 
     /**
@@ -137,6 +142,11 @@ public class RTL2832TunerController extends USBTunerController
         {
             setSampleRate(rtl.getSampleRate());
             getEmbeddedTuner().apply(rtl);
+        }
+
+        if(tunerConfig instanceof R8xTunerConfiguration r8x)
+        {
+            setNarrowIfFilter(r8x.isNarrowIfFilter());
         }
     }
 
@@ -351,6 +361,61 @@ public class RTL2832TunerController extends USBTunerController
     public void setSampleRateFilters(int sampleRate) throws SourceException
     {
         getEmbeddedTuner().setSampleRateFilters(sampleRate);
+
+        if(mNarrowIfFilter)
+        {
+            applyIfFilter(sampleRate, true);
+        }
+    }
+
+    /**
+     * Narrows the R820T/R828D IF filter to the sample rate, or restores the default 6 MHz filter, while running.
+     * Other embedded tuners have no adjustable IF filter, so this does nothing for them.
+     * @param narrow true for the narrow filter
+     */
+    public void setNarrowIfFilter(boolean narrow) throws SourceException
+    {
+        if(narrow == mNarrowIfFilter || !(getEmbeddedTuner() instanceof R8xEmbeddedTuner))
+        {
+            mNarrowIfFilter = narrow;
+            return;
+        }
+
+        getLock().lock();
+
+        try
+        {
+            applyIfFilter(mSampleRate.getRate(), narrow);
+        }
+        finally
+        {
+            getLock().unlock();
+        }
+    }
+
+    /**
+     * Indicates if the narrow IF filter is on.
+     */
+    public boolean isNarrowIfFilter()
+    {
+        return mNarrowIfFilter;
+    }
+
+    private void applyIfFilter(int sampleRate, boolean narrow) throws SourceException
+    {
+        if(getEmbeddedTuner() instanceof R8xEmbeddedTuner r8x)
+        {
+            int passband = r8x.setIfFilter(narrow, sampleRate);
+            mLog.info((narrow ? "Narrow" : "Default") + " IF filter applied on RTL-2832 " + getTunerType() + " tuner - " +
+                passband + " Hz passband, IF " + r8x.getIfFrequency() + " Hz");
+            mNarrowIfFilter = narrow;
+
+            //The PLL sits the IF above the tuned frequency, so retune for the new IF
+            if(mTunedFrequency > 0)
+            {
+                setTunedFrequency(mTunedFrequency);
+            }
+        }
     }
 
     /**
