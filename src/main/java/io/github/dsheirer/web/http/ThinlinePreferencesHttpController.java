@@ -12,7 +12,6 @@ import io.github.dsheirer.audio.broadcast.thinline.ThinlineRadioSocket;
 import io.github.dsheirer.preference.UserPreferences;
 import io.github.dsheirer.preference.thinline.ThinlineRadioPreference;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -191,19 +190,16 @@ public final class ThinlinePreferencesHttpController
         return text.trim();
     }
 
+    /**
+     * Sends in VCE's shared {"data": ...} envelope, which the web client requires to confirm the result.
+     */
     private static void send(HttpExchange exchange, int status, Object body) throws IOException
     {
-        byte[] bytes = MAPPER.writeValueAsBytes(body);
-        exchange.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
-        exchange.sendResponseHeaders(status, bytes.length);
-        exchange.getResponseBody().write(bytes);
+        ApiHttpResponse.sendData(exchange, status, body);
     }
 
     private static void sendError(HttpExchange exchange, int status, String message) throws IOException
     {
-        byte[] bytes = ("{\"error\":\"" + message.replace("\"", "'") + "\"}").getBytes(StandardCharsets.UTF_8);
-        exchange.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
-        exchange.sendResponseHeaders(status, bytes.length);
-        exchange.getResponseBody().write(bytes);
+        ApiHttpResponse.sendError(exchange, status, status == 400 ? "invalid_request" : "request_failed", message);
     }
 }
